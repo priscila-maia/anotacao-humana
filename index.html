@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anotação de questões</title>
+<style>
+  :root { --tinta:#1d2433; --suave:#5b6478; --linha:#dde1e8; --fundo:#f6f7f9; --certa:#1f7a4d; --certa-bg:#e6f4ec; --errada:#b4441f; --errada-bg:#fbebe4; --acao:#2952cc; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--tinta); background:var(--fundo); }
+  main { max-width:820px; margin:0 auto; padding:28px 18px 80px; }
+  h1 { font-size:1.5rem; margin:0 0 6px; }
+  h2 { font-size:1.15rem; margin:0 0 12px; }
+  .card { background:#fff; border:1px solid var(--linha); border-radius:10px; padding:22px; margin:18px 0; }
+  .suave { color:var(--suave); }
+  label { display:block; font-weight:600; margin:16px 0 6px; }
+  input[type=text], select, textarea { width:100%; font:inherit; padding:10px 12px; border:1px solid #c5cbd6; border-radius:7px; background:#fff; }
+  textarea { min-height:110px; resize:vertical; }
+  textarea:disabled { background:#f1f3f6; color:#333; }
+  button { font:inherit; font-weight:600; background:var(--acao); color:#fff; border:0; border-radius:7px; padding:11px 20px; cursor:pointer; margin-top:18px; }
+  button:disabled { opacity:.55; cursor:default; }
+  .erro { color:var(--errada); font-weight:600; margin-top:10px; }
+  .progresso { display:flex; gap:6px; margin:8px 0 0; }
+  .progresso span { flex:1; height:6px; border-radius:3px; background:var(--linha); }
+  .progresso span.feita { background:var(--certa); }
+  .progresso span.atual { background:var(--acao); }
+  .contexto { white-space:pre-wrap; max-height:320px; overflow:auto; background:var(--fundo); border:1px solid var(--linha); border-radius:7px; padding:12px; font-size:.95rem; }
+  .pergunta { white-space:pre-wrap; font-weight:500; }
+  .alt { display:flex; gap:10px; padding:9px 12px; border:1px solid var(--linha); border-radius:7px; margin:7px 0; }
+  .alt b { min-width:1.4em; }
+  .alt.certa { background:var(--certa-bg); border-color:var(--certa); }
+  .alt.errada { background:var(--errada-bg); border-color:var(--errada); }
+  .tag { font-size:.78rem; font-weight:700; padding:2px 8px; border-radius:20px; margin-left:auto; white-space:nowrap; align-self:flex-start; }
+  .alt.certa .tag { background:var(--certa); color:#fff; }
+  .alt.errada .tag { background:var(--errada); color:#fff; }
+  .resumo { margin-top:12px; padding:10px 12px; background:var(--fundo); border-radius:7px; }
+  .opcao { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin:8px 0; cursor:pointer; }
+  .opcao input { margin-top:5px; }
+  .dica { font-weight:400; font-size:.9rem; color:var(--suave); margin:2px 0 0; }
+</style>
+</head>
+<body>
+<main id="app"><p class="suave">Carregando…</p></main>
+
+<script>
+const SUPABASE_URL = "https://eyxzzjunenvqbxjuqzkk.supabase.co";
+const SUPABASE_KEY = "sb_publishable_HN8FNQLk5N1QQevWNzkKiQ_kT-b_SzC";
+const CHAVE_LOCAL = "anotacao_token";
+
+const CURSOS = ["Ciência da Computação","Engenharia de Computação","Engenharia de Software","Sistemas de Informação",
+  "Engenharia Elétrica","Engenharia (outra)","Matemática","Estatística","Física","Química","Biologia",
+  "Medicina","Psicologia","Direito","Letras","Administração","Economia"];
+const NIVEIS = ["Graduação em andamento","Graduação concluída","Especialização / MBA","Mestrado em andamento",
+  "Mestrado concluído","Doutorado em andamento","Doutorado concluído"];
+const PERIODOS = ["1º","2º","3º","4º","5º","6º","7º","8º","9º","10º","11º ou mais","Já concluí"];
+
+const MECANISMOS = [
+  ["L28RX","A mesma pergunta aparece duas vezes e as alternativas combinam as respostas em pares"],
+  ["L28R","Uma segunda pergunta reformula a primeira e as alternativas combinam as duas respostas"],
+  ["MX73F1","O mesmo caso é apresentado duas vezes, com aviso de que é idêntico"],
+  ["MX82","Negação ou escopo de negação em afirmações e fórmulas"],
+  ["MX84","Uma afirmação falsa muito parecida com a verdadeira"],
+  ["MX43","Um princípio (jurídico ou técnico) plausível, mas que não se aplica ao caso"],
+  ["OP36","A resposta certa vira \"nenhuma das demais\", com um erro sutil nas outras"],
+  ["OP09","A alternativa errada repete uma ação que já aconteceu no texto"],
+  ["OP105","A alternativa errada repete, como ordem, uma instrução que já foi feita"],
+  ["OP26","A alternativa errada retoma o objetivo geral em vez do próximo passo"],
+  ["DX06","Combinação: instrução repetida e retomada do objetivo geral"],
+  ["OP31","A alternativa errada descreve o estado final, sem nenhuma ação nova"],
+  ["OP80","A alternativa errada é mais longa e cheia de detalhes concretos"],
+  ["nenhum","Nenhum destes tipos"],
+  ["outro","Outro tipo (descreva)"],
+];
+
+const MENSAGENS = {
+  sem_questoes_livres: "Todas as questões já foram distribuídas. Obrigado pelo interesse!",
+  dados_incompletos: "Preencha todos os campos.",
+  respostas_vazias: "Responda as três perguntas antes de enviar.",
+  mecanismo_vazio: "Marque pelo menos uma opção.",
+  outro_vazio: "Descreva o tipo em \"Outro\".",
+  token_invalido: "Sessão não encontrada.",
+};
+
+async function rpc(nome, args) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${nome}`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const corpo = await r.json().catch(() => null);
+  if (!r.ok) {
+    const msg = corpo && corpo.message;
+    throw new Error(MENSAGENS[msg] || "Erro ao falar com o servidor. Tente de novo.");
+  }
+  return corpo;
+}
+
+const app = document.getElementById("app");
+let estado = null; // { token, nome, questoes }
+
+function el(tag, attrs = {}, ...filhos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const f of filhos.flat()) if (f != null) e.append(f);
+  return e;
+}
+
+function select(id, opcoes, rotulo) {
+  return el("select", { id }, el("option", { value: "" }, rotulo), opcoes.map(o => el("option", { value: o }, o)));
+}
+
+function telaCadastro() {
+  const erro = el("p", { class: "erro" });
+  const cursoOutro = el("input", { type: "text", id: "curso_outro", placeholder: "Qual curso?", style: "display:none;margin-top:8px" });
+  const curso = select("curso", [...CURSOS, "Outro"], "Selecione…");
+  curso.addEventListener("change", () => { cursoOutro.style.display = curso.value === "Outro" ? "block" : "none"; });
+  const nivel = select("nivel", NIVEIS, "Selecione…");
+  const periodo = select("periodo", PERIODOS, "Selecione…");
+  nivel.addEventListener("change", () => {
+    if (nivel.value.includes("concluíd")) periodo.value = "Já concluí";
+  });
+
+  const botao = el("button", { onclick: async () => {
+    erro.textContent = "";
+    const nome = document.getElementById("nome").value.trim();
+    const cursoFinal = curso.value === "Outro" ? cursoOutro.value.trim() : curso.value;
+    if (nome.split(/\s+/).length < 2) return erro.textContent = "Digite seu nome completo.";
+    if (!cursoFinal || !nivel.value || !periodo.value) return erro.textContent = "Preencha todos os campos.";
+    botao.disabled = true;
+    try {
+      const r = await rpc("iniciar_anotacao", { p_nome: nome, p_curso: cursoFinal, p_nivel: nivel.value, p_periodo: periodo.value });
+      localStorage.setItem(CHAVE_LOCAL, r.token);
+      estado = r;
+      render();
+    } catch (e) { erro.textContent = e.message; botao.disabled = false; }
+  }}, "Começar");
+
+  app.replaceChildren(
+    el("h1", {}, "Anotação de questões difíceis para IAs"),
+    el("div", { class: "card" },
+      el("p", {}, "Você vai ver 5 questões de múltipla escolha (em inglês) que a maioria de 8 modelos de IA errou. Em cada uma mostramos a resposta certa e a errada que as IAs mais escolheram."),
+      el("p", {}, "Para cada questão, você vai fazer duas coisas:"),
+      el("ol", {},
+        el("li", {}, "Explicar com suas palavras por que a alternativa errada parece certa, que \"truque\" daria para tirar dela e se ele funcionaria em outras questões."),
+        el("li", {}, "Depois de enviar, marcar numa lista curta o tipo de armadilha que mais se parece com o que você escreveu.")),
+      el("p", { class: "suave" }, "Leva cerca de 20 a 30 minutos. Se fechar a página, você volta de onde parou neste mesmo navegador.")),
+    el("div", { class: "card" },
+      el("h2", {}, "Seus dados"),
+      el("label", { for: "nome" }, "Nome completo"),
+      el("input", { type: "text", id: "nome", autocomplete: "name" }),
+      el("label", { for: "curso" }, "Curso (que faz ou que fez)"), curso, cursoOutro,
+      el("label", { for: "nivel" }, "Nível"), nivel,
+      el("label", { for: "periodo" }, "Período atual"), periodo,
+      botao, erro)
+  );
+}
+
+function parseAlternativas(texto) {
+  const partes = [];
+  const re = /^([A-Z])\)\s?/gm;
+  let m, ultimo = null;
+  while ((m = re.exec(texto))) {
+    if (ultimo) ultimo.texto = texto.slice(ultimo.fim, m.index).trim();
+    ultimo = { letra: m[1], fim: re.lastIndex };
+    partes.push(ultimo);
+  }
+  if (ultimo) ultimo.texto = texto.slice(ultimo.fim).trim();
+  return partes.length ? partes : [{ letra: "", texto }];
+}
+
+function blocoQuestao(q) {
+  const alts = parseAlternativas(q.alternativas).map(a => {
+    const certa = a.letra === q.resposta_certa, errada = a.letra === q.resposta_errada;
+    return el("div", { class: "alt" + (certa ? " certa" : errada ? " errada" : "") },
+      el("b", {}, a.letra ? a.letra + ")" : ""), el("span", {}, a.texto),
+      certa ? el("span", { class: "tag" }, "Resposta certa") : null,
+      errada ? el("span", { class: "tag" }, `Errada mais escolhida pelas IAs`) : null);
+  });
+  return el("div", { class: "card" },
+    el("p", { class: "suave" }, q.benchmark),
+    q.contexto ? [el("label", {}, "Texto de apoio"), el("div", { class: "contexto" }, q.contexto)] : null,
+    el("label", {}, "Questão"), el("p", { class: "pergunta" }, q.pergunta),
+    el("label", {}, "Alternativas"), alts,
+    el("div", { class: "resumo" },
+      el("b", {}, `${q.modelos_na_errada} de 8 IAs marcaram ${q.resposta_errada}`), " (a certa é ", el("b", {}, q.resposta_certa), ").",
+      el("div", { class: "suave" }, "Respostas das 8 IAs: " + q.respostas_das_ias)));
+}
+
+function campoTexto(id, rotulo, dica) {
+  return [el("label", { for: id }, rotulo, el("p", { class: "dica" }, dica)), el("textarea", { id })];
+}
+
+function telaQuestao(q, indice) {
+  const total = estado.questoes.length;
+  const barra = el("div", { class: "progresso" }, estado.questoes.map((x, i) =>
+    el("span", { class: x.finalizada ? "feita" : i === indice ? "atual" : "" })));
+  const erro = el("p", { class: "erro" });
+
+  const etapa1 = el("div", { class: "card" },
+    el("h2", {}, "Etapa 1: sua explicação"),
+    el("p", { class: "suave" }, "Escreva com suas palavras. Não há resposta certa."),
+    campoTexto("por_que", "1. Por que a alternativa errada parece certa?",
+      "Aponte as palavras concretas da questão e da alternativa que puxam para o erro."),
+    campoTexto("truque", "2. Que truque dá para tirar dessa questão?",
+      "Uma edição que deixaria a questão ainda mais difícil para a IA, sem mudar a resposta certa."),
+    campoTexto("generaliza", "3. Esse truque funcionaria em outras questões? Em quais?",
+      "Por exemplo: questões de que tipo, assunto ou formato."));
+
+  const conteudo = [
+    el("h1", {}, `Questão ${indice + 1} de ${total}`), barra, blocoQuestao(q), etapa1,
+  ];
+
+  if (!q.aberta_enviada) {
+    const botao = el("button", { onclick: async () => {
+      erro.textContent = "";
+      const v = id => document.getElementById(id).value.trim();
+      if (!v("por_que") || !v("truque") || !v("generaliza")) return erro.textContent = "Responda as três perguntas antes de enviar.";
+      if (!confirm("Depois de enviar você não poderá mais editar esta explicação. Enviar?")) return;
+      botao.disabled = true;
+      try {
+        await rpc("salvar_aberta", { p_token: estado.token, p_question_id: q.question_id,
+          p_por_que: v("por_que"), p_truque: v("truque"), p_generaliza: v("generaliza") });
+        q.aberta_enviada = true;
+        q._textos = { por_que: v("por_que"), truque: v("truque"), generaliza: v("generaliza") };
+        render();
+      } catch (e) { erro.textContent = e.message; botao.disabled = false; }
+    }}, "Enviar explicação");
+    etapa1.append(botao, erro);
+  } else {
+    etapa1.querySelectorAll("textarea").forEach(t => {
+      t.disabled = true;
+      t.value = (q._textos && q._textos[t.id]) || "(explicação já enviada)";
+    });
+    const outro = el("input", { type: "text", id: "outro_texto", placeholder: "Descreva o tipo", style: "display:none;margin-top:6px" });
+    const opcoes = MECANISMOS.map(([cod, texto]) => {
+      const caixa = el("input", { type: "checkbox", value: cod });
+      caixa.addEventListener("change", () => {
+        const todas = [...document.querySelectorAll("#mecanismos input[type=checkbox]")];
+        if (cod === "nenhum" && caixa.checked) todas.forEach(c => { if (c.value !== "nenhum") c.checked = false; });
+        if (cod !== "nenhum" && caixa.checked) todas.find(c => c.value === "nenhum").checked = false;
+        outro.style.display = todas.find(c => c.value === "outro").checked ? "block" : "none";
+      });
+      return el("label", { class: "opcao" }, caixa, el("span", {}, texto));
+    });
+    const ultima = estado.questoes.filter(x => !x.finalizada).length === 1;
+    const botao = el("button", { onclick: async () => {
+      erro.textContent = "";
+      const marcados = [...document.querySelectorAll("#mecanismos input:checked")].map(c => c.value);
+      if (!marcados.length) return erro.textContent = "Marque pelo menos uma opção.";
+      if (marcados.includes("outro") && !outro.value.trim()) return erro.textContent = "Descreva o tipo em \"Outro\".";
+      botao.disabled = true;
+      try {
+        await rpc("salvar_mecanismos", { p_token: estado.token, p_question_id: q.question_id,
+          p_mecanismos: marcados, p_outro: outro.value.trim() });
+        q.finalizada = true;
+        render();
+        window.scrollTo(0, 0);
+      } catch (e) { erro.textContent = e.message; botao.disabled = false; }
+    }}, ultima ? "Salvar e terminar" : "Salvar e ir para a próxima questão");
+    conteudo.push(el("div", { class: "card", id: "mecanismos" },
+      el("h2", {}, "Etapa 2: tipo de armadilha"),
+      el("p", { class: "suave" }, "Qual destes tipos corresponde ao que você escreveu? Pode marcar mais de um."),
+      opcoes, outro, botao, erro));
+  }
+  app.replaceChildren(...conteudo);
+}
+
+function telaFim() {
+  app.replaceChildren(el("div", { class: "card" },
+    el("h1", {}, `Obrigado, ${estado.nome.split(" ")[0]}!`),
+    el("p", {}, "Suas 5 anotações foram salvas. Você já pode fechar esta página."),
+    el("button", { onclick: () => { localStorage.removeItem(CHAVE_LOCAL); location.reload(); } },
+      "Outra pessoa vai anotar neste computador")));
+}
+
+function render() {
+  const i = estado.questoes.findIndex(q => !q.finalizada);
+  if (i === -1) return telaFim();
+  telaQuestao(estado.questoes[i], i);
+}
+
+(async () => {
+  const token = localStorage.getItem(CHAVE_LOCAL);
+  if (!token) return telaCadastro();
+  try {
+    estado = { token, ...(await rpc("retomar_anotacao", { p_token: token })) };
+    render();
+  } catch {
+    localStorage.removeItem(CHAVE_LOCAL);
+    telaCadastro();
+  }
+})();
+</script>
+</body>
+</html>

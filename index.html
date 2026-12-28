@@ -55,7 +55,7 @@ const PERIODOS = ["1º","2º","3º","4º","5º","6º","7º","8º","9º","10º","
 const MENSAGENS = {
   sem_questoes_livres: "Todas as questões já foram distribuídas. Obrigado pelo interesse!",
   dados_incompletos: "Preencha todos os campos.",
-  respostas_vazias: "Responda as três perguntas antes de enviar.",
+  respostas_vazias: "Responda as duas perguntas antes de enviar.",
   token_invalido: "Sessão não encontrada.",
 };
 
@@ -118,8 +118,8 @@ function telaCadastro() {
     el("h1", {}, "Anotação de questões difíceis para IAs"),
     el("div", { class: "card" },
       el("p", {}, "Você vai ver 5 questões de múltipla escolha (em inglês) que a maioria de 8 modelos de IA errou. Em cada uma mostramos a resposta certa e a errada que as IAs mais escolheram."),
-      el("p", {}, "Para cada questão, você vai explicar com suas palavras por que a alternativa errada parece certa, que \"truque\" daria para tirar dela e se ele funcionaria em outras questões."),
-      el("p", { class: "suave" }, "Leva cerca de 20 a 30 minutos. Se fechar a página, você volta de onde parou neste mesmo navegador.")),
+      el("p", {}, "Para cada questão, você vai explicar com suas palavras por que as IAs erraram e em que outras questões essa mesma estratégia de distrator poderia ser usada."),
+      el("p", { class: "suave" }, "Leva cerca de 15 minutos. Se fechar a página, você volta de onde parou neste mesmo navegador.")),
     el("div", { class: "card" },
       el("h2", {}, "Seus dados"),
       el("label", { for: "nome" }, "Nome completo"),
@@ -175,12 +175,10 @@ function telaQuestao(q, indice) {
   const etapa1 = el("div", { class: "card" },
     el("h2", {}, "Sua explicação"),
     el("p", { class: "suave" }, "Escreva com suas palavras. Não há resposta certa."),
-    campoTexto("por_que", "1. Por que a alternativa errada parece certa?",
-      "Aponte as palavras concretas da questão e da alternativa que puxam para o erro."),
-    campoTexto("truque", "2. Que truque dá para tirar dessa questão?",
-      "Uma edição que deixaria a questão ainda mais difícil para a IA, sem mudar a resposta certa."),
-    campoTexto("generaliza", "3. Esse truque funcionaria em outras questões? Em quais?",
-      "Por exemplo: questões de que tipo, assunto ou formato."));
+    campoTexto("por_que", "1. Por que você acha que as IAs erraram? O que faz a alternativa mais marcada parecer certa?",
+      "Aponte as palavras ou detalhes da questão e da alternativa que puxam para o erro."),
+    campoTexto("onde_aplicar", "2. Você acha que essa estratégia de distrator pode ser aplicada em questões de quê?",
+      "Pense no tipo, assunto ou formato. Ex.: questões de continuar uma história, de interpretação de texto longo, de cálculo, de \"qual NÃO é\", de definição de conceito..."));
 
   const conteudo = [
     el("h1", {}, `Questão ${indice + 1} de ${total}`), barra, blocoQuestao(q), etapa1,
@@ -190,12 +188,12 @@ function telaQuestao(q, indice) {
   const botao = el("button", { onclick: async () => {
     erro.textContent = "";
     const v = id => document.getElementById(id).value.trim();
-    if (!v("por_que") || !v("truque") || !v("generaliza")) return erro.textContent = "Responda as três perguntas antes de enviar.";
+    if (!v("por_que") || !v("onde_aplicar")) return erro.textContent = "Responda as duas perguntas antes de enviar.";
     if (!confirm("Depois de enviar você não poderá mais editar esta resposta. Enviar?")) return;
     botao.disabled = true;
     try {
       await rpc("salvar_aberta", { p_token: estado.token, p_question_id: q.question_id,
-        p_por_que: v("por_que"), p_truque: v("truque"), p_generaliza: v("generaliza") });
+        p_por_que: v("por_que"), p_onde_aplicar: v("onde_aplicar") });
       q.finalizada = true;
       render();
       window.scrollTo(0, 0);

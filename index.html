@@ -47,9 +47,8 @@ const SUPABASE_URL = "https://eyxzzjunenvqbxjuqzkk.supabase.co";
 const SUPABASE_KEY = "sb_publishable_HN8FNQLk5N1QQevWNzkKiQ_kT-b_SzC";
 const CHAVE_LOCAL = "anotacao_token";
 
-const CURSOS = ["Ciência da Computação","Engenharia de Computação","Engenharia de Software","Sistemas de Informação",
-  "Engenharia Elétrica","Engenharia (outra)","Matemática","Estatística","Física","Química","Biologia",
-  "Medicina","Psicologia","Direito","Letras","Administração","Economia"];
+const CURSOS = ["Inteligência Artificial","Ciência da Computação","Engenharia de Software",
+  "Sistemas de Informação","Engenharia de Computação"];
 const NIVEIS = ["Graduação em andamento","Graduação concluída","Especialização / MBA","Mestrado em andamento",
   "Mestrado concluído","Doutorado em andamento","Doutorado concluído"];
 const PERIODOS = ["1º","2º","3º","4º","5º","6º","7º","8º","9º","10º","11º ou mais","Já concluí"];
@@ -115,9 +114,7 @@ function select(id, opcoes, rotulo) {
 
 function telaCadastro() {
   const erro = el("p", { class: "erro" });
-  const cursoOutro = el("input", { type: "text", id: "curso_outro", placeholder: "Qual curso?", style: "display:none;margin-top:8px" });
-  const curso = select("curso", [...CURSOS, "Outro"], "Selecione…");
-  curso.addEventListener("change", () => { cursoOutro.style.display = curso.value === "Outro" ? "block" : "none"; });
+  const curso = select("curso", CURSOS, "Selecione…");
   const nivel = select("nivel", NIVEIS, "Selecione…");
   const periodo = select("periodo", PERIODOS, "Selecione…");
   nivel.addEventListener("change", () => {
@@ -127,12 +124,11 @@ function telaCadastro() {
   const botao = el("button", { onclick: async () => {
     erro.textContent = "";
     const nome = document.getElementById("nome").value.trim();
-    const cursoFinal = curso.value === "Outro" ? cursoOutro.value.trim() : curso.value;
     if (nome.split(/\s+/).length < 2) return erro.textContent = "Digite seu nome completo.";
-    if (!cursoFinal || !nivel.value || !periodo.value) return erro.textContent = "Preencha todos os campos.";
+    if (!curso.value ||!nivel.value || !periodo.value) return erro.textContent = "Preencha todos os campos.";
     botao.disabled = true;
     try {
-      const r = await rpc("iniciar_anotacao", { p_nome: nome, p_curso: cursoFinal, p_nivel: nivel.value, p_periodo: periodo.value });
+      const r = await rpc("iniciar_anotacao", { p_nome: nome, p_curso: curso.value, p_nivel: nivel.value, p_periodo: periodo.value });
       localStorage.setItem(CHAVE_LOCAL, r.token);
       estado = r;
       render();
@@ -152,7 +148,7 @@ function telaCadastro() {
       el("h2", {}, "Seus dados"),
       el("label", { for: "nome" }, "Nome completo"),
       el("input", { type: "text", id: "nome", autocomplete: "name" }),
-      el("label", { for: "curso" }, "Curso (que faz ou que fez)"), curso, cursoOutro,
+      el("label", { for: "curso" }, "Curso (que faz ou que fez)"), curso,
       el("label", { for: "nivel" }, "Nível"), nivel,
       el("label", { for: "periodo" }, "Período atual"), periodo,
       botao, erro)

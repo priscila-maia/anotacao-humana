@@ -34,8 +34,6 @@
   .alt.certa .tag { background:var(--certa); color:#fff; }
   .alt.errada .tag { background:var(--errada); color:#fff; }
   .resumo { margin-top:12px; padding:10px 12px; background:var(--fundo); border-radius:7px; }
-  .opcao { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin:8px 0; cursor:pointer; }
-  .opcao input { margin-top:5px; }
   .dica { font-weight:400; font-size:.9rem; color:var(--suave); margin:2px 0 0; }
 </style>
 </head>
@@ -53,30 +51,11 @@ const NIVEIS = ["Graduação em andamento","Graduação concluída","Especializa
   "Mestrado concluído","Doutorado em andamento","Doutorado concluído"];
 const PERIODOS = ["1º","2º","3º","4º","5º","6º","7º","8º","9º","10º","11º ou mais","Já concluí"];
 
-const MECANISMOS = [
-  ["L28RX","A mesma pergunta aparece duas vezes e as alternativas combinam as respostas em pares"],
-  ["L28R","Uma segunda pergunta reformula a primeira e as alternativas combinam as duas respostas"],
-  ["MX73F1","O mesmo caso é apresentado duas vezes, com aviso de que é idêntico"],
-  ["MX82","Negação ou escopo de negação em afirmações e fórmulas"],
-  ["MX84","Uma afirmação falsa muito parecida com a verdadeira"],
-  ["MX43","Um princípio (jurídico ou técnico) plausível, mas que não se aplica ao caso"],
-  ["OP36","A resposta certa vira \"nenhuma das demais\", com um erro sutil nas outras"],
-  ["OP09","A alternativa errada repete uma ação que já aconteceu no texto"],
-  ["OP105","A alternativa errada repete, como ordem, uma instrução que já foi feita"],
-  ["OP26","A alternativa errada retoma o objetivo geral em vez do próximo passo"],
-  ["DX06","Combinação: instrução repetida e retomada do objetivo geral"],
-  ["OP31","A alternativa errada descreve o estado final, sem nenhuma ação nova"],
-  ["OP80","A alternativa errada é mais longa e cheia de detalhes concretos"],
-  ["nenhum","Nenhum destes tipos"],
-  ["outro","Outro tipo (descreva)"],
-];
 
 const MENSAGENS = {
   sem_questoes_livres: "Todas as questões já foram distribuídas. Obrigado pelo interesse!",
   dados_incompletos: "Preencha todos os campos.",
   respostas_vazias: "Responda as três perguntas antes de enviar.",
-  mecanismo_vazio: "Marque pelo menos uma opção.",
-  outro_vazio: "Descreva o tipo em \"Outro\".",
   token_invalido: "Sessão não encontrada.",
 };
 
@@ -139,17 +118,14 @@ function telaCadastro() {
     el("h1", {}, "Anotação de questões difíceis para IAs"),
     el("div", { class: "card" },
       el("p", {}, "Você vai ver 5 questões de múltipla escolha (em inglês) que a maioria de 8 modelos de IA errou. Em cada uma mostramos a resposta certa e a errada que as IAs mais escolheram."),
-      el("p", {}, "Para cada questão, você vai fazer duas coisas:"),
-      el("ol", {},
-        el("li", {}, "Explicar com suas palavras por que a alternativa errada parece certa, que \"truque\" daria para tirar dela e se ele funcionaria em outras questões."),
-        el("li", {}, "Depois de enviar, marcar numa lista curta o tipo de armadilha que mais se parece com o que você escreveu.")),
+      el("p", {}, "Para cada questão, você vai explicar com suas palavras por que a alternativa errada parece certa, que \"truque\" daria para tirar dela e se ele funcionaria em outras questões."),
       el("p", { class: "suave" }, "Leva cerca de 20 a 30 minutos. Se fechar a página, você volta de onde parou neste mesmo navegador.")),
     el("div", { class: "card" },
       el("h2", {}, "Seus dados"),
       el("label", { for: "nome" }, "Nome completo"),
       el("input", { type: "text", id: "nome", autocomplete: "name" }),
       el("label", { for: "curso" }, "Curso (que faz ou que fez)"), curso,
-      el("label", { for: "nivel" }, "Nível"), nivel,
+      el("label", { for: "nivel" }, "Nível de formação"), nivel,
       el("label", { for: "periodo" }, "Período atual"), periodo,
       botao, erro)
   );
@@ -197,7 +173,7 @@ function telaQuestao(q, indice) {
   const erro = el("p", { class: "erro" });
 
   const etapa1 = el("div", { class: "card" },
-    el("h2", {}, "Etapa 1: sua explicação"),
+    el("h2", {}, "Sua explicação"),
     el("p", { class: "suave" }, "Escreva com suas palavras. Não há resposta certa."),
     campoTexto("por_que", "1. Por que a alternativa errada parece certa?",
       "Aponte as palavras concretas da questão e da alternativa que puxam para o erro."),
@@ -210,58 +186,22 @@ function telaQuestao(q, indice) {
     el("h1", {}, `Questão ${indice + 1} de ${total}`), barra, blocoQuestao(q), etapa1,
   ];
 
-  if (!q.aberta_enviada) {
-    const botao = el("button", { onclick: async () => {
-      erro.textContent = "";
-      const v = id => document.getElementById(id).value.trim();
-      if (!v("por_que") || !v("truque") || !v("generaliza")) return erro.textContent = "Responda as três perguntas antes de enviar.";
-      if (!confirm("Depois de enviar você não poderá mais editar esta explicação. Enviar?")) return;
-      botao.disabled = true;
-      try {
-        await rpc("salvar_aberta", { p_token: estado.token, p_question_id: q.question_id,
-          p_por_que: v("por_que"), p_truque: v("truque"), p_generaliza: v("generaliza") });
-        q.aberta_enviada = true;
-        q._textos = { por_que: v("por_que"), truque: v("truque"), generaliza: v("generaliza") };
-        render();
-      } catch (e) { erro.textContent = e.message; botao.disabled = false; }
-    }}, "Enviar explicação");
-    etapa1.append(botao, erro);
-  } else {
-    etapa1.querySelectorAll("textarea").forEach(t => {
-      t.disabled = true;
-      t.value = (q._textos && q._textos[t.id]) || "(explicação já enviada)";
-    });
-    const outro = el("input", { type: "text", id: "outro_texto", placeholder: "Descreva o tipo", style: "display:none;margin-top:6px" });
-    const opcoes = MECANISMOS.map(([cod, texto]) => {
-      const caixa = el("input", { type: "checkbox", value: cod });
-      caixa.addEventListener("change", () => {
-        const todas = [...document.querySelectorAll("#mecanismos input[type=checkbox]")];
-        if (cod === "nenhum" && caixa.checked) todas.forEach(c => { if (c.value !== "nenhum") c.checked = false; });
-        if (cod !== "nenhum" && caixa.checked) todas.find(c => c.value === "nenhum").checked = false;
-        outro.style.display = todas.find(c => c.value === "outro").checked ? "block" : "none";
-      });
-      return el("label", { class: "opcao" }, caixa, el("span", {}, texto));
-    });
-    const ultima = estado.questoes.filter(x => !x.finalizada).length === 1;
-    const botao = el("button", { onclick: async () => {
-      erro.textContent = "";
-      const marcados = [...document.querySelectorAll("#mecanismos input:checked")].map(c => c.value);
-      if (!marcados.length) return erro.textContent = "Marque pelo menos uma opção.";
-      if (marcados.includes("outro") && !outro.value.trim()) return erro.textContent = "Descreva o tipo em \"Outro\".";
-      botao.disabled = true;
-      try {
-        await rpc("salvar_mecanismos", { p_token: estado.token, p_question_id: q.question_id,
-          p_mecanismos: marcados, p_outro: outro.value.trim() });
-        q.finalizada = true;
-        render();
-        window.scrollTo(0, 0);
-      } catch (e) { erro.textContent = e.message; botao.disabled = false; }
-    }}, ultima ? "Salvar e terminar" : "Salvar e ir para a próxima questão");
-    conteudo.push(el("div", { class: "card", id: "mecanismos" },
-      el("h2", {}, "Etapa 2: tipo de armadilha"),
-      el("p", { class: "suave" }, "Qual destes tipos corresponde ao que você escreveu? Pode marcar mais de um."),
-      opcoes, outro, botao, erro));
-  }
+  const ultima = estado.questoes.filter(x => !x.finalizada).length === 1;
+  const botao = el("button", { onclick: async () => {
+    erro.textContent = "";
+    const v = id => document.getElementById(id).value.trim();
+    if (!v("por_que") || !v("truque") || !v("generaliza")) return erro.textContent = "Responda as três perguntas antes de enviar.";
+    if (!confirm("Depois de enviar você não poderá mais editar esta resposta. Enviar?")) return;
+    botao.disabled = true;
+    try {
+      await rpc("salvar_aberta", { p_token: estado.token, p_question_id: q.question_id,
+        p_por_que: v("por_que"), p_truque: v("truque"), p_generaliza: v("generaliza") });
+      q.finalizada = true;
+      render();
+      window.scrollTo(0, 0);
+    } catch (e) { erro.textContent = e.message; botao.disabled = false; }
+  }}, ultima ? "Enviar e terminar" : "Enviar e ir para a próxima questão");
+  etapa1.append(botao, erro);
   app.replaceChildren(...conteudo);
 }
 
